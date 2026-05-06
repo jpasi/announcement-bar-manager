@@ -194,32 +194,46 @@
   }
 
   /**
-   * Attach close button handlers via event delegation.
+   * Dismiss a bar and remember it in sessionStorage.
+   */
+  function dismissBar(target) {
+    var bar = target.closest(".abm-bar");
+    if (bar) {
+      bar.style.display = "none";
+      try {
+        var id = bar.getAttribute("data-bar-id");
+        if (id) {
+          var dismissed = JSON.parse(
+            sessionStorage.getItem("abm_dismissed") || "[]"
+          );
+          dismissed.push(id);
+          sessionStorage.setItem("abm_dismissed", JSON.stringify(dismissed));
+        }
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+  }
+
+  /**
+   * Attach close button handlers via event delegation (click + keyboard).
    */
   function attachCloseHandlers() {
     document.addEventListener("click", function (e) {
       var target = e.target;
+      if (target.classList && target.classList.contains("abm-close")) {
+        dismissBar(target);
+      }
+    });
+    document.addEventListener("keydown", function (e) {
+      var target = e.target;
       if (
         target.classList &&
-        target.classList.contains("abm-close")
+        target.classList.contains("abm-close") &&
+        (e.key === "Enter" || e.key === " ")
       ) {
-        var bar = target.closest(".abm-bar");
-        if (bar) {
-          bar.style.display = "none";
-          // Remember dismissal in sessionStorage
-          try {
-            var id = bar.getAttribute("data-bar-id");
-            if (id) {
-              var dismissed = JSON.parse(
-                sessionStorage.getItem("abm_dismissed") || "[]"
-              );
-              dismissed.push(id);
-              sessionStorage.setItem("abm_dismissed", JSON.stringify(dismissed));
-            }
-          } catch (e) {
-            // Ignore storage errors
-          }
-        }
+        e.preventDefault();
+        dismissBar(target);
       }
     });
   }

@@ -1,0 +1,10 @@
+node_modules
+.git
+.env
+.devorg_state.json
+.devorg_knowledge.json
+*.test.*
+__tests__
+impl_b
+.cache
+dist

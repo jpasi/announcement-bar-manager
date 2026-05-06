@@ -22,6 +22,22 @@ import { getShopFromRequest } from "~/middleware/auth.server";
 import { invalidateShopCache } from "~/utils/cache.server";
 import { BarPreview } from "~/components/BarPreview";
 
+function hexToLuminance(hex: string): number {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function getContrastRatio(hex1: string, hex2: string): number {
+  const l1 = hexToLuminance(hex1);
+  const l2 = hexToLuminance(hex2);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 export async function loader({ request }: LoaderFunctionArgs) {
   const shopDomain = getShopFromRequest(request);
   return json({ shopDomain });
@@ -75,6 +91,13 @@ export async function action({ request }: ActionFunctionArgs) {
   }
   if (!/^#[0-9A-Fa-f]{6}$/.test(textColor)) {
     errors.text_color = "Invalid text color (use hex format #RRGGBB)";
+  }
+  // WCAG 2.1 AA contrast check (4.5:1 minimum)
+  if (!errors.background_color && !errors.text_color) {
+    const ratio = getContrastRatio(backgroundColor, textColor);
+    if (ratio < 4.5) {
+      errors.text_color = `Contrast ratio ${ratio.toFixed(1)}:1 is below WCAG AA minimum (4.5:1). Choose colors with more contrast.`;
+    }
   }
   if (linkUrl && !/^https?:\/\/.+/.test(linkUrl)) {
     errors.link_url = "Link URL must start with http:// or https://";
@@ -142,6 +165,22 @@ export default function NewBar() {
   const [endDate, setEndDate] = useState("");
   const [position, setPosition] = useState("top");
   const [isSticky, setIsSticky] = useState(false);
+
+  // Client-side contrast warning
+  const contrastWarning = (() => {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(backgroundColor) || !/^#[0-9A-Fa-f]{6}$/.test(textColor)) return null;
+    const r1 = parseInt(backgroundColor.slice(1, 3), 16) / 255;
+    const g1 = parseInt(backgroundColor.slice(3, 5), 16) / 255;
+    const b1 = parseInt(backgroundColor.slice(5, 7), 16) / 255;
+    const r2 = parseInt(textColor.slice(1, 3), 16) / 255;
+    const g2 = parseInt(textColor.slice(3, 5), 16) / 255;
+    const b2 = parseInt(textColor.slice(5, 7), 16) / 255;
+    const toL = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    const l1 = 0.2126 * toL(r1) + 0.7152 * toL(g1) + 0.0722 * toL(b1);
+    const l2 = 0.2126 * toL(r2) + 0.7152 * toL(g2) + 0.0722 * toL(b2);
+    const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    return ratio < 4.5 ? `Contrast ratio ${ratio.toFixed(1)}:1 — below WCAG AA minimum (4.5:1)` : null;
+  })();
 
   const handleSubmit = useCallback(() => {
     const formData = new FormData();
@@ -237,6 +276,11 @@ export default function NewBar() {
                       }
                     />
                   </InlineStack>
+                  {contrastWarning && (
+                    <Banner tone="warning">
+                      <p>{contrastWarning}</p>
+                    </Banner>
+                  )}
                   <TextField
                     label="Link URL"
                     value={linkUrl}
